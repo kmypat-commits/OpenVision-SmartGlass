@@ -1,0 +1,76 @@
+name: Build OpenVision iOS IPA (Unsigned for Sideloadly)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+jobs:
+  build-ipa:
+    name: Build OpenVision IPA (iOS, unsigned)
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify config files (no secrets)
+        run: |
+          test -f Config.xcconfig
+          test -f OpenVision/Config/Config.swift
+          cat Config.xcconfig
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: .spm
+          key: spm-${{ runner.os }}-${{ hashFiles('OpenVision.xcodeproj/project.pbxproj', 'project.yml') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build Unsigned Release iOS App
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project OpenVision.xcodeproj \
+            -scheme OpenVision \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -clonedSourcePackagesDirPath .spm \
+            -derivedDataPath DerivedData \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+          | xcbeautify --renderer github-actions
+
+      - name: Package .ipa
+        run: |
+          mkdir -p Payload
+          cp -r DerivedData/Build/Products/Release-iphoneos/OpenVision.app Payload/
+          zip -r9 OpenVision-unsigned.ipa Payload
+          ls -lh OpenVision-unsigned.ipa
+
+      - name: Upload OpenVision IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenVision-iOS-IPA
+          path: OpenVision-unsigned.ipa
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-logs
+          path: DerivedData/Logs/Build/*.xcactivitylog
+          if-no-files-found: ignore

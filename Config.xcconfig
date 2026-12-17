@@ -1,0 +1,6 @@
+// OpenVision Build Configuration (no secrets)
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER = com.smartglass.openvision
+META_APP_ID =
+CLIENT_TOKEN =
+APP_LINK_URL_SCHEME = openvision
